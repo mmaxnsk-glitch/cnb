@@ -2,7 +2,7 @@ name: Lichess Bot Runner
 
 concurrency:
   group: lichess-bot-runner
-  cancel-in-progress: false # false — чтобы новый запуск не убивал текущий, а ждал
+  cancel-in-progress: false
 
 on:
   workflow_dispatch:
@@ -28,7 +28,7 @@ on:
         type: string
         required: false
   schedule:
-    - cron: '0 */6 * * *'  # Запуск каждые 6 часов
+    - cron: '0 */6 * * *'
   push:
     branches: [ main ]
     paths:
@@ -37,12 +37,12 @@ on:
 
 permissions:
   actions: write
-  contents: read # contents: write здесь не нужен, хватит read
+  contents: read
 
 jobs:
   bot-runner:
     runs-on: ubuntu-latest
-    timeout-minutes: 355  # 5 часов 55 минут (лимит GitHub)
+    timeout-minutes: 355
 
     steps:
       - name: Checkout Repository
@@ -58,11 +58,26 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install tenacity pyyaml
+          pip install tenacity pyyaml requests
 
       - name: Setup Engines
         run: |
           chmod +x engines/stockfish
+          chmod +x engines/fairy-stockfish_x86-64-bmi2
+
+      - name: Download NNUE files
+        run: |
+          mkdir -p engines
+          echo "Downloading neural networks for Fairy-Stockfish..."
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/nn-46832cfbead3.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/3check-cb5f517c228b.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/antichess-dd3cbe53cd4e.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/atomic-2cf13ff256cc.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/crazyhouse-8ebf84784ad2.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/horde-28173ddccabe.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/kingofthehill-978b86d0e6a4.nnue
+          wget -q -P engines/ https://github.com/mmaxnsk-glitch/mrcoachbot/releases/download/v1.0-nnue/racingkings-636b95f085e3.nnue
+          echo "✅ NNUE files downloaded successfully!"
 
       - name: Inject Lichess Bot Token
         env:
@@ -82,13 +97,21 @@ jobs:
           print("✅ Token injected successfully")
           EOF
 
+      - name: Auto Join Tournaments
+        env:
+          LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+        run: python3 auto_joiner.py
+
       - name: Launch Bot
         run: |
-          # timeout 345m заставит бота умереть через 5ч 45мин, чтобы успеть запустить новый
           MODE="${{ github.event.inputs.mode }}"
           TOUR_ID="${{ github.event.inputs.tournament_id }}"
           TEAM_ID="${{ github.event.inputs.team_id }}"
           PASSWORD="${{ github.event.inputs.password }}"
+
+          if [[ -z "$MODE" ]]; then 
+              MODE="matchmaking"
+          fi
 
           if [[ "$MODE" == "matchmaking" ]]; then
               echo "🤖 Running matchmaking mode..."
@@ -111,9 +134,8 @@ jobs:
               timeout 345m python3 -u user_interface.py
           fi
 
-      # 🔥 ИСПРАВЛЕННЫЙ ХАК (добавлен блок inputs)
       - name: Trigger Next Run
-        if: always() # Сработает, даже если бот упал или был убит по таймауту
+        if: always()
         uses: actions/github-script@v7
         with:
           script: |
