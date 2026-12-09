@@ -15,7 +15,7 @@ engines:
 #     time: 5.0                           # Max time per move in seconds.
 #     depth: 26                           # Max depth per move.
 #     nodes: 4000000                      # Max nodes per move.
-variants:
+  variants:
     dir: "./engines"                      
     name: "fairy-stockfish_x86-64-bmi2"   
     ponder: false                         
